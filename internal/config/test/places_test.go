@@ -102,7 +102,7 @@ func TestUserPlacesConfigHidesBuiltinsAndAppendsPins(t *testing.T) {
 		}
 		pins = append(pins, entry)
 	}
-	want := []config.BuiltinPlace{config.Home, config.Desktop, config.Documents, config.Downloads, config.Pictures, config.Videos, config.Root}
+	want := []config.BuiltinPlace{config.Home, config.Recent, config.Desktop, config.Documents, config.Downloads, config.Pictures, config.Videos, config.Root}
 	if !reflect.DeepEqual(builtins, want) {
 		t.Fatalf("built-ins = %v, want %v", builtins, want)
 	}
@@ -142,5 +142,14 @@ func TestTogglePinAddsThenRemoves(t *testing.T) {
 	config.TogglePin(original, "/a")
 	if strings.Join(original, ",") != "/a,/b" {
 		t.Fatal("TogglePin changed its input")
+	}
+}
+
+func TestUserPlacesConfigHidesRecent(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, entry := range config.UserPlacesConfig(nil, []string{"recent"}).Entries {
+		if entry.Builtin != nil && *entry.Builtin == config.Recent {
+			t.Fatal("Recent should be hidden by name")
+		}
 	}
 }
