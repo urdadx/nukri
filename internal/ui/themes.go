@@ -81,5 +81,5 @@ func (m Model) reloadKeepingSelection() tea.Cmd {
 	if m.data.Selected >= 0 && m.data.Selected < len(m.data.Entries) {
 		selected = m.data.Entries[m.data.Selected].Entry.Path
 	}
-	return loadDirectory(m.data.CWD, selected)
+	return m.reloadCWD(selected)
 }

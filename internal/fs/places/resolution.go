@@ -137,6 +137,7 @@ func resolveBuiltinPlace(place config.BuiltinPlace, icon string, context *PlaceR
 		localized bool
 	}
 	set := icons.Current()
+	recent := core.RecentPath
 	data := map[config.BuiltinPlace]placeData{
 		config.Home:      {core.Home, "Home", set.Home, &context.Home, false},
 		config.Desktop:   {core.Desktop, "Desktop", set.Desktop, context.Desktop, true},
@@ -147,6 +148,7 @@ func resolveBuiltinPlace(place config.BuiltinPlace, icon string, context *PlaceR
 		config.Videos:    {core.Videos, "Videos", set.Videos, context.Videos, true},
 		config.Root:      {core.Root, "Root", set.Root, context.Root, false},
 		config.Trash:     {core.Trash, "Trash", set.Trash, context.Trash, false},
+		config.Recent:    {core.Recent, "Recent", set.Recent, &recent, false},
 	}[place]
 	if data.path == nil {
 		return core.SidebarItem{}, false

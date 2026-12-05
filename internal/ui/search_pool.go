@@ -1,11 +1,13 @@
 package ui
 
 import (
-	"os"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/urdadx/nukri/internal/fs/walk"
 )
 
 const searchBatchSize = 512
@@ -111,60 +113,44 @@ func (p *SearchPool) worker() {
 }
 
 func (p *SearchPool) scan(job *searchJob) {
-	queue := []string{job.request.root}
 	batch := make([]searchCandidate, 0, searchBatchSize)
 	scanned := 0
-	// Walk the queue with a cursor rather than re-slicing, which would keep the
-	// whole backing array alive. Entries come in directory order; ranking breaks
-	// ties itself, so sorting each directory isn't needed.
-	for next := 0; next < len(queue); next++ {
+	stopped, truncated := false, false
+	err := walk.Tree(job.request.root, func(path string, entry fs.DirEntry) error {
 		if job.cancel.Load() {
-			return
+			stopped = true
+			return fs.SkipAll
 		}
-		directory := queue[next]
-		queue[next] = ""
-		entries, err := os.ReadDir(directory)
+		if scanned >= searchCandidateLimit {
+			truncated = true
+			return fs.SkipAll
+		}
+		scanned++
+		relative, err := filepath.Rel(job.request.root, path)
 		if err != nil {
-			if directory == job.request.root {
-				job.send(searchEvent{token: job.request.token, scanned: scanned, done: true, err: err})
-				return
-			}
-			continue
+			return fs.SkipDir
 		}
-		for _, entry := range entries {
-			if job.cancel.Load() {
-				return
+		batch = append(batch, searchCandidate{
+			name: entry.Name(), nameKey: strings.ToLower(entry.Name()),
+			relative: relative, relativeKey: strings.ToLower(relative), directory: entry.IsDir(),
+		})
+		if len(batch) == searchBatchSize {
+			if !job.send(searchEvent{token: job.request.token, candidates: batch, scanned: scanned}) {
+				stopped = true
+				return fs.SkipAll
 			}
-			if strings.HasPrefix(entry.Name(), ".") {
-				continue
-			}
-			if scanned >= searchCandidateLimit {
-				job.send(searchEvent{token: job.request.token, candidates: batch, scanned: scanned, done: true, truncated: true})
-				return
-			}
-			scanned++
-			path := filepath.Join(directory, entry.Name())
-			relative, err := filepath.Rel(job.request.root, path)
-			if err != nil {
-				continue
-			}
-			candidate := searchCandidate{
-				name: entry.Name(), nameKey: strings.ToLower(entry.Name()),
-				relative: relative, relativeKey: strings.ToLower(relative), directory: entry.IsDir(),
-			}
-			batch = append(batch, candidate)
-			if entry.IsDir() && entry.Type()&os.ModeSymlink == 0 {
-				queue = append(queue, path)
-			}
-			if len(batch) == searchBatchSize {
-				if !job.send(searchEvent{token: job.request.token, candidates: batch, scanned: scanned}) {
-					return
-				}
-				batch = make([]searchCandidate, 0, searchBatchSize)
-			}
+			batch = make([]searchCandidate, 0, searchBatchSize)
 		}
+		return nil
+	})
+	if stopped {
+		return
 	}
-	job.send(searchEvent{token: job.request.token, candidates: batch, scanned: scanned, done: true})
+	if err != nil {
+		job.send(searchEvent{token: job.request.token, scanned: scanned, done: true, err: err})
+		return
+	}
+	job.send(searchEvent{token: job.request.token, candidates: batch, scanned: scanned, done: true, truncated: truncated})
 }
 
 func (j *searchJob) send(event searchEvent) bool {

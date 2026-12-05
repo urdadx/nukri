@@ -13,7 +13,7 @@ it while the theme picker swaps in a new one.
 */
 type Set struct {
 	Home, Desktop, Downloads, Documents, Pictures, Videos, Music string
-	Trash, Root, CustomPlace, LinkedPlace, BrokenPlace           string
+	Trash, Root, Recent, CustomPlace, LinkedPlace, BrokenPlace   string
 	FixedDevice, RemovableDevice, Directory                      string
 	Folder                                                       Style // generic folder icon
 }
@@ -47,6 +47,7 @@ func InitIcon(nerdfont bool, directoryIconColor string) {
 		Music:           icon("♬"),          // ♬
 		Trash:           icon(""),          //
 		Root:            icon("\U000f02ca"), // 󰋊
+		Recent:          icon("\U000f0150"), // 󰅐
 		CustomPlace:     icon("\U000f024b"), // 󰉋
 		LinkedPlace:     icon(""),          //
 		BrokenPlace:     icon("\U000f033a"), // 󰌺

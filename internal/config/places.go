@@ -17,6 +17,7 @@ func DefaultPlacesConfig() PlacesConfig {
 		ShowDevices: true,
 		Entries: []PlaceEntrySpec{
 			builtinPlaceEntry(Home),
+			builtinPlaceEntry(Recent),
 			builtinPlaceEntry(Desktop),
 			builtinPlaceEntry(Documents),
 			builtinPlaceEntry(Downloads),
@@ -41,6 +42,7 @@ const (
 	Videos
 	Root
 	Trash
+	Recent
 )
 
 type PlaceEntrySpec struct {
@@ -57,7 +59,7 @@ func builtinPlaceEntry(place BuiltinPlace) PlaceEntrySpec {
 // builtinNames are the names hidden_places uses for the built-in places. They
 // stay in English even when a folder like Desktop has a localized name.
 var builtinNames = map[BuiltinPlace]string{
-	Home: "Home", Desktop: "Desktop", Documents: "Documents", Downloads: "Downloads",
+	Home: "Home", Recent: "Recent", Desktop: "Desktop", Documents: "Documents", Downloads: "Downloads",
 	Pictures: "Pictures", Music: "Music", Videos: "Videos", Root: "Root", Trash: "Trash",
 }
 
