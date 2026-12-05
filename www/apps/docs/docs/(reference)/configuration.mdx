@@ -12,14 +12,26 @@ Location: `~/.config/nukri/config.toml` (or `$XDG_CONFIG_HOME/nukri/config.toml`
 ```toml title="~/.config/nukri/config.toml"
 theme = "nord"
 preview = true
+pinned = ["~/work", "/mnt/data/projects"]
+hidden_places = ["Music", "Videos"]
 ```
 
 | Key | Default | Set by |
 | --- | --- | --- |
 | `theme` | `"catppuccin-mocha"` | Choosing a theme with `T` |
 | `preview` | `true` | Toggling the preview with `P` |
+| `pinned` | `[]` | Pinning a folder with `b` |
+| `hidden_places` | `[]` | Editing the file |
 
 You can also edit the file by hand. Nukri only rewrites the line it changes, so your comments stay.
+
+### Places
+
+`pinned` lists folders shown in the sidebar after the built-in places, in that order. Paths must be absolute or start with `~`. A pinned folder that's missing, like one on an unplugged drive, is left out until it's back.
+
+`hidden_places` removes built-in places from the sidebar. Use their English names: `Home`, `Desktop`, `Documents`, `Downloads`, `Pictures`, `Music`, `Videos`, `Root`, `Trash`.
+
+Changes to `hidden_places`, and pins added by hand, show up the next time Nukri starts.
 
 If the file isn't valid TOML, Nukri won't start and prints the error.
 

@@ -34,6 +34,7 @@ const (
 	ActionFindDuplicates
 	ActionThemes
 	ActionTogglePreview
+	ActionTogglePin
 )
 
 var defaults = map[string]Action{
@@ -78,6 +79,7 @@ var defaults = map[string]Action{
 	"alt+d":        ActionFindDuplicates,
 	"T":            ActionThemes,
 	"P":            ActionTogglePreview,
+	"b":            ActionTogglePin,
 	// bubbletea v1 reports Shift+Delete (CSI 3;2~) as alt+insert and
 	// Shift+F2 (CSI 1;2Q) as f14.
 	"alt+insert": ActionDelete,

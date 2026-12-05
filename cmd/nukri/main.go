@@ -83,7 +83,8 @@ func run() int {
 		Names:   func() []string { return theme.Names(userThemes, configs.Themes) },
 		Load:    func(name string) (theme.Theme, error) { return theme.Named(name, userThemes, configs.Themes) },
 		Save:    func(name string) error { return config.SaveTheme(configPath, name) },
-	}).WithPreview(settings.PreviewShown(), func(shown bool) error { return config.SavePreview(configPath, shown) })
+	}).WithPreview(settings.PreviewShown(), func(shown bool) error { return config.SavePreview(configPath, shown) }).
+		WithPlaces(settings.Pinned, settings.HiddenPlaces, func(pinned []string) error { return config.SavePinned(configPath, pinned) })
 	// Without inotify (for example when the user's instance limit is reached)
 	// nukri still works; changes on disk just show on the next visit.
 	watcher, err := watch.New(fileChangeDebounce)

@@ -34,8 +34,13 @@ type loadedMsg struct {
 
 // placesMsg carries freshly built sidebar rows.
 type placesMsg struct {
-	rows []core.SidebarRow
+	rows    []core.SidebarRow
+	version int  // the Model.placesVersion the rows were built for
+	timed   bool // started by the refresh timer, which it re-arms
 }
+
+// placesTickMsg says it's time to rebuild the sidebar.
+type placesTickMsg struct{}
 
 // placesRefreshInterval is how often the sidebar is rebuilt to pick up mounted
 // and unmounted devices.
@@ -43,14 +48,18 @@ const placesRefreshInterval = 5 * time.Second
 
 // loadPlaces builds the sidebar off the UI loop. Building reads mount tables and
 // stats every place, so it runs at startup and on a timer, not per navigation.
-func loadPlaces() tea.Msg {
-	return placesMsg{rows: places.BuildSidebarRows()}
+// A pin or unpin also rebuilds it at once, untimed so the timer isn't doubled.
+func (m Model) loadPlaces(timed bool) tea.Cmd {
+	placesConfig, version := m.placesConfig(), m.placesVersion
+	return func() tea.Msg {
+		return placesMsg{rows: places.BuildSidebarRowsFrom(placesConfig), version: version, timed: timed}
+	}
 }
 
 // refreshPlaces schedules the next sidebar rebuild. It is only re-armed after a
 // rebuild finishes, so a slow mount can't stack up rebuilds.
 func refreshPlaces() tea.Cmd {
-	return tea.Tick(placesRefreshInterval, func(time.Time) tea.Msg { return loadPlaces() })
+	return tea.Tick(placesRefreshInterval, func(time.Time) tea.Msg { return placesTickMsg{} })
 }
 
 // itemCountsMsg carries the visible child counts for the directories listed in

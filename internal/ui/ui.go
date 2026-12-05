@@ -41,6 +41,8 @@ type Model struct {
 	themes         ThemeCatalog
 	savePreview    func(shown bool) error // remembers the preview toggle; may be nil
 	placesStarted  bool
+	pins           pinState
+	placesVersion  int // bumped by each pin or unpin; see placesMsg
 	archive        archiveState
 	wheelSeq       uint64         // the last wheel move in the file list; see wheelSelection
 	watcher        *watch.Watcher // refreshes the listing and preview on disk changes; may be nil
@@ -102,7 +104,7 @@ func (m Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		var places tea.Cmd
 		if !m.placesStarted {
 			m.placesStarted = true
-			places = loadPlaces
+			places = m.loadPlaces(true)
 		}
 		m.data.LoadError = ""
 		m.data.Selected = -1
@@ -122,8 +124,15 @@ func (m Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case refreshedMsg:
 		return m.applyRefresh(message)
 	case placesMsg:
-		m.data.Places = message.rows
-		return m, refreshPlaces()
+		// Rows built before the last pin or unpin are stale.
+		if message.version == m.placesVersion {
+			m.data.Places = message.rows
+		}
+		if message.timed {
+			return m, refreshPlaces()
+		}
+	case placesTickMsg:
+		return m, m.loadPlaces(true)
 	case itemCountsMsg:
 		switch {
 		case message.preview:
@@ -337,6 +346,8 @@ func (m Model) handleAction(action keys.Action) (tea.Model, tea.Cmd) {
 		return m.openThemePicker()
 	case keys.ActionTogglePreview:
 		return m.togglePreview()
+	case keys.ActionTogglePin:
+		return m.togglePin()
 	}
 	return m, nil
 }
