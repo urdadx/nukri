@@ -25,6 +25,7 @@ type Model struct {
 	data           browser.Data
 	previewPool    *PreviewPool
 	searchPool     *SearchPool
+	recent         *recentScanner
 	visualState    *browser.VisualState
 	backHistory    []historyEntry
 	forwardHistory []historyEntry
@@ -67,7 +68,7 @@ func New(t theme.Theme) Model {
 	bar := progress.New(progress.WithDefaultGradient())
 	bar.Width = 12
 	bar.ShowPercentage = false
-	return Model{width: 120, height: 32, styles: NewStyles(t), previewPool: NewPreviewPool(svc, 2), searchPool: NewSearchPool(), visualState: &browser.VisualState{}, data: browser.Data{Selected: -1, PreviewSelected: -1}, archive: archiveState{progress: bar}}
+	return Model{width: 120, height: 32, styles: NewStyles(t), previewPool: NewPreviewPool(svc, 2), searchPool: NewSearchPool(), recent: &recentScanner{}, visualState: &browser.VisualState{}, data: browser.Data{Selected: -1, PreviewSelected: -1}, archive: archiveState{progress: bar}}
 }
 
 // WithDragOutput enables drag and drop, writing the protocol to output.
@@ -94,6 +95,11 @@ func (m Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = message.Width, message.Height
 		m.clampPreviewOffset()
 	case loadedMsg:
+		// A Recent scan can finish after the user has moved on; drop it then
+		// rather than pulling them back.
+		if message.cwd == core.RecentPath && !m.inRecent() {
+			return m, nil
+		}
 		if message.cwd == m.data.CWD {
 			m.keepMarks(message.entries)
 		} else {
@@ -106,7 +112,13 @@ func (m Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.placesStarted = true
 			places = m.loadPlaces(true)
 		}
+		// Only a fresh listing sets the status; a reload after a file action
+		// keeps that action's message.
+		if message.status != "" && m.data.Scanning {
+			m.status = message.status
+		}
 		m.data.LoadError = ""
+		m.data.Scanning = false
 		m.data.Selected = -1
 		m.resetPreview(false)
 		if message.err != nil {
@@ -197,7 +209,7 @@ func (m Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.archive.percent = 0
 		m.status = message.statusText()
 		if message.err == nil && filepath.Dir(message.output) == m.data.CWD {
-			return m, loadDirectory(m.data.CWD, message.output)
+			return m, m.reloadCWD(message.output)
 		}
 	case archiveProgressMsg:
 		m.archive.percent = message.percent
@@ -278,6 +290,9 @@ func (m Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 
 // handleAction runs a key-bound action in the file browser.
 func (m Model) handleAction(action keys.Action) (tea.Model, tea.Cmd) {
+	if m, blocked := m.blockInRecent(action); blocked {
+		return m, nil
+	}
 	switch action {
 	case keys.ActionQuit:
 		return m, tea.Quit
@@ -405,6 +420,9 @@ func (m Model) goParent() (tea.Model, tea.Cmd) {
 	if m.data.CWD == "" {
 		return m, nil
 	}
+	if m.inRecent() {
+		return m.goToRecentFile()
+	}
 	parent := filepath.Dir(m.data.CWD)
 	if parent == m.data.CWD {
 		return m, nil
@@ -467,19 +485,31 @@ func (m Model) currentHistoryEntry() historyEntry {
 }
 
 func (m Model) navigateTo(path, selectedPath string, recordHistory bool) (tea.Model, tea.Cmd) {
-	if path == "" || path == m.data.CWD {
+	if path == "" {
+		return m, nil
+	}
+	if path == m.data.CWD {
+		// Choosing Recent again rescans it, as files may have changed since.
+		if m.inRecent() {
+			return m, m.reloadCWD(m.currentHistoryEntry().selectedPath)
+		}
 		return m, nil
 	}
 	if recordHistory && m.data.CWD != "" {
 		m.backHistory = append(m.backHistory, m.currentHistoryEntry())
 		m.forwardHistory = nil
 	}
+	m.recent.stop() // a Recent scan still running is no longer wanted
+	if m.status == recentHint {
+		m.status = ""
+	}
 	m.data.CWD = path
 	m.data.Entries = nil
 	m.data.Selected = -1
 	m.data.LoadError = ""
+	m.data.Scanning = m.inRecent()
 	m.resetPreview(false)
-	return m, loadDirectory(path, selectedPath)
+	return m, m.reloadCWD(selectedPath)
 }
 
 func (m Model) mouseOverPreview(x, y int) bool {

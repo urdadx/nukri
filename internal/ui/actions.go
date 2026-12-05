@@ -34,7 +34,7 @@ func (m Model) WithTerminal(terminal io.Writer) Model {
 func (m Model) handleFileActionMsg(message fileActionMsg) (tea.Model, tea.Cmd) {
 	m.status = message.status
 	if message.reload && m.data.CWD != "" {
-		return m, loadDirectory(m.data.CWD, message.selectedPath)
+		return m, m.reloadCWD(message.selectedPath)
 	}
 	return m, nil
 }
@@ -204,7 +204,11 @@ func (m Model) copyPath() (tea.Model, tea.Cmd) {
 	if len(targets) == 0 {
 		return m, nil
 	}
-	m.dialog = newChoiceDialog("Copy to clipboard", countLabel(targets), copyPathChoices(m.data.CWD, targets),
+	directory := m.data.CWD
+	if m.inRecent() {
+		directory = filepath.Dir(targets[0]) // Recent's files each have their own
+	}
+	m.dialog = newChoiceDialog("Copy to clipboard", countLabel(targets), copyPathChoices(directory, targets),
 		func(m Model, d *dialog) (Model, tea.Cmd) {
 			text, _ := d.chosen().(string)
 			if _, err := clipboard.Copy(text, m.terminal); err != nil {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/urdadx/nukri/internal/core"
 )
 
 // ListWindowStart is the first entry shown when visible rows fit and selected
@@ -22,7 +23,14 @@ func RenderList(width, height int, s Styles, data Data) string {
 		return lipgloss.NewStyle().Foreground(s.Muted).Background(s.PanelBG).Render(data.LoadError)
 	}
 	if len(data.Entries) == 0 {
-		return lipgloss.NewStyle().Foreground(s.Muted).Background(s.PanelBG).Render("This folder is empty")
+		message := "This folder is empty"
+		switch {
+		case data.Scanning:
+			message = "Looking for recent files…"
+		case data.CWD == core.RecentPath:
+			message = "No files changed in the last " + recentWindow
+		}
+		return lipgloss.NewStyle().Foreground(s.Muted).Background(s.PanelBG).Render(message)
 	}
 	start := ListWindowStart(data.Selected, height)
 	end := min(len(data.Entries), start+height)
@@ -47,7 +55,12 @@ func RenderList(width, height int, s Styles, data Data) string {
 			}
 			metadata = fmt.Sprintf("%10s %9s", detail, formatModified(entry.Modified))
 		}
-		name := truncate(SafeName(entry.Name), max(1, nameWidth))
+		label := SafeName(entry.Name)
+		if item.Location != "" {
+			// The name comes first so a narrow column cuts the folder, not it.
+			label += "  · " + SafeName(item.Location)
+		}
+		name := truncate(label, max(1, nameWidth))
 		operated := data.Clipboard != nil && data.Clipboard(entry.Path)
 		prefix := "  "
 		operationColor := s.OperationCopy

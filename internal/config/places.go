@@ -17,6 +17,7 @@ func DefaultPlacesConfig() PlacesConfig {
 		ShowDevices: true,
 		Entries: []PlaceEntrySpec{
 			builtinPlaceEntry(Home),
+			builtinPlaceEntry(Recent),
 			builtinPlaceEntry(Desktop),
 			builtinPlaceEntry(Documents),
 			builtinPlaceEntry(Downloads),
@@ -41,6 +42,7 @@ const (
 	Videos
 	Root
 	Trash
+	Recent
 )
 
 type PlaceEntrySpec struct {

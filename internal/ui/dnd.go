@@ -317,16 +317,16 @@ func (m *Model) finishDrop(message transferMsg) {
 /*
 dropTarget returns the directory a drop over cell (x, y) lands in: the folder
 under the pointer in the list or the sidebar, else the folder being viewed. ok
-is false over the Trash place, which takes no drops.
+is false over the Trash and Recent places, which take no drops.
 */
 func (m Model) dropTarget(x, y int) (string, bool) {
 	if item := m.sidebarItemAt(x, y); item != nil {
-		return item.Path, item.Kind != core.Trash
+		return item.Path, item.Kind != core.Trash && item.Kind != core.Recent
 	}
 	if index := m.entryIndexAt(x, y); index >= 0 && m.data.Entries[index].Entry.IsDirectory() {
 		return m.data.Entries[index].Entry.Path, true
 	}
-	return m.data.CWD, true
+	return m.data.CWD, !m.inRecent()
 }
 
 /*

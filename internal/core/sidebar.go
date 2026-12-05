@@ -12,9 +12,17 @@ const (
 	Videos
 	Root
 	Trash
+	Recent
 	Custom
 	Device
 )
+
+/*
+RecentPath stands in for a folder path while the Recent place is open. Recent
+lists files from many folders, so it has no real path; this one can't be
+mistaken for one because real paths are absolute.
+*/
+const RecentPath = "recent://"
 
 type SidebarItem struct {
 	Kind         SidebarItemKind

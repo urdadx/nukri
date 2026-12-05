@@ -30,6 +30,7 @@ type loadedMsg struct {
 	selectedPath string
 	entries      []browser.Entry
 	err          error
+	status       string // replaces the status line on a fresh listing
 }
 
 // placesMsg carries freshly built sidebar rows.
@@ -124,9 +125,7 @@ func loadDirectoryMessage(cwd string) tea.Msg {
 			Name: directoryEntry.Name(), Path: filepath.Join(cwd, directoryEntry.Name()), Kind: kind,
 			Size: info.Size(), Modified: info.ModTime(), NameKey: strings.ToLower(directoryEntry.Name()),
 		}
-		facts := fileinfo.InspectEntryFast(&entry)
-		icon := iconFor(entry)
-		entries = append(entries, browser.Entry{Entry: entry, Facts: facts, Icon: icon.Icon, IconColor: icon.Color})
+		entries = append(entries, browserEntry(entry))
 	}
 	sort.SliceStable(entries, func(i, j int) bool {
 		if entries[i].Entry.IsDirectory() != entries[j].Entry.IsDirectory() {
@@ -135,6 +134,13 @@ func loadDirectoryMessage(cwd string) tea.Msg {
 		return entries[i].Entry.NameKey < entries[j].Entry.NameKey
 	})
 	return loadedMsg{cwd: cwd, entries: entries}
+}
+
+// browserEntry adds what the file list shows to entry: its facts and icon.
+func browserEntry(entry core.Entry) browser.Entry {
+	facts := fileinfo.InspectEntryFast(&entry)
+	icon := iconFor(entry)
+	return browser.Entry{Entry: entry, Facts: facts, Icon: icon.Icon, IconColor: icon.Color}
 }
 
 func loadPreview(pool *PreviewPool, entry browser.Entry, width, codeWindow int, syntaxStyle string) tea.Cmd {

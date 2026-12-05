@@ -21,7 +21,7 @@ Folders are listed first, then files, sorted by name. Hidden files (names starti
 
 The left pane lists:
 
-- **Home**, then **Desktop**, **Documents**, **Downloads**, **Pictures**, **Music** and **Videos**, when those folders exist.
+- **Home** and **Recent**, then **Desktop**, **Documents**, **Downloads**, **Pictures**, **Music** and **Videos**, when those folders exist.
 - **Root** (`/`).
 - **Trash**, once something has been trashed.
 - Folders you pinned. Press `b` on a folder to pin it, and again to unpin it. On a file, `b` pins the folder you're in. In kitty, you can also drop folders onto the empty space below the places to [pin them](/files#drag-and-drop).
@@ -30,6 +30,22 @@ The left pane lists:
 Press `Tab` / `Shift+Tab` to jump to the next / previous place, or click one.
 
 To hide built-in places or edit your pins by hand, see [Places in config.toml](/configuration#places).
+
+## Recent
+
+**Recent** lists the files in your home folder that were added or changed in the last 7 days, newest first. Each file shows the folder it lives in, such as `report.pdf  · ~/Documents/`.
+
+- `Enter` opens the file, and the preview works as anywhere else.
+- `h` / `←` / `Backspace` goes to the file's folder with the file selected.
+- Copy, cut, trash and delete work on Recent's files. Paste, create, rename, archives and find need a real folder, so they tell you to go to the file's folder first.
+- The list is rebuilt each time you open Recent.
+
+Linux keeps no record of recently changed files, so Nukri looks for them, with limits that keep it quick:
+
+- At most the 200 newest files are listed.
+- Hidden folders (such as `.git` and `.cache`) are skipped, and so are folders tools fill: `node_modules`, `__pycache__`, `site-packages`, `venv`, `bower_components`, Rust's `target`, and `~/go/pkg` and `~/snap`.
+- Symlinks are not followed, so each file shows once, in its real folder.
+- The search stops after 200,000 entries, so a very large home folder may hide some recent files; the status bar says when that happens.
 
 ## Find a file
 

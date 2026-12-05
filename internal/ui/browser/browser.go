@@ -13,6 +13,9 @@ type Entry struct {
 	Icon      string
 	IconColor string
 	ItemCount *int
+	// Location is the folder shown after the name, for listings such as
+	// Recent that mix files from many folders; "" for none.
+	Location string
 }
 
 type Data struct {
@@ -32,6 +35,8 @@ type Data struct {
 	PreviewMissingTool    string
 	PreviewInstallCommand string
 	LoadError             string
+	// Scanning means the listing is still being gathered, as Recent's is.
+	Scanning bool
 	// Clipboard reports whether a path is waiting to be pasted; nil for none.
 	Clipboard    func(path string) bool
 	OperationCut bool
