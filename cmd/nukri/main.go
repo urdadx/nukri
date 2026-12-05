@@ -6,18 +6,24 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"time"
 
 	"github.com/adrg/xdg"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/urdadx/nukri/configs"
 	"github.com/urdadx/nukri/internal/config"
 	"github.com/urdadx/nukri/internal/config/icons"
+	"github.com/urdadx/nukri/internal/fs/watch"
 	"github.com/urdadx/nukri/internal/kittydnd"
 	"github.com/urdadx/nukri/internal/theme"
 	"github.com/urdadx/nukri/internal/ui"
 )
 
 const defaultTheme = "catppuccin-mocha"
+
+// fileChangeDebounce is how long the disk must be quiet before the listing and
+// preview refresh, so a save or a copy refreshes them once, not per write.
+const fileChangeDebounce = 150 * time.Millisecond
 
 // version is set by release builds (-ldflags "-X main.version=...").
 var version = ""
@@ -78,6 +84,13 @@ func run() int {
 		Load:    func(name string) (theme.Theme, error) { return theme.Named(name, userThemes, configs.Themes) },
 		Save:    func(name string) error { return config.SaveTheme(configPath, name) },
 	}).WithPreview(settings.PreviewShown(), func(shown bool) error { return config.SavePreview(configPath, shown) })
+	// Without inotify (for example when the user's instance limit is reached)
+	// nukri still works; changes on disk just show on the next visit.
+	watcher, err := watch.New(fileChangeDebounce)
+	if err == nil {
+		defer watcher.Close()
+		model = model.WithWatcher(watcher)
+	}
 	output := model.TerminalOutput(os.Stdout)
 	model = model.WithTerminal(output)
 	options := []tea.ProgramOption{tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion()}
@@ -97,6 +110,13 @@ func run() int {
 		go func() {
 			for event := range input.Events() {
 				program.Send(event)
+			}
+		}()
+	}
+	if watcher != nil {
+		go func() {
+			for change := range watcher.Changes() {
+				program.Send(change)
 			}
 		}()
 	}

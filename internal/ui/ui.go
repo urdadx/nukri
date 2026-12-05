@@ -12,6 +12,7 @@ import (
 	"github.com/urdadx/nukri/internal/config/keys"
 	"github.com/urdadx/nukri/internal/core"
 	fsfileops "github.com/urdadx/nukri/internal/fs/fileops"
+	"github.com/urdadx/nukri/internal/fs/watch"
 	"github.com/urdadx/nukri/internal/kittydnd"
 	"github.com/urdadx/nukri/internal/preview"
 	"github.com/urdadx/nukri/internal/theme"
@@ -41,7 +42,9 @@ type Model struct {
 	savePreview    func(shown bool) error // remembers the preview toggle; may be nil
 	placesStarted  bool
 	archive        archiveState
-	wheelSeq       uint64 // the last wheel move in the file list; see wheelSelection
+	wheelSeq       uint64         // the last wheel move in the file list; see wheelSelection
+	watcher        *watch.Watcher // refreshes the listing and preview on disk changes; may be nil
+	watching       []string       // the directories last handed to watcher
 }
 
 const doubleClickWindow = 500 * time.Millisecond
@@ -74,7 +77,16 @@ func (m Model) WithDragOutput(output io.Writer, remote remoteFiles) Model {
 
 func (Model) Init() tea.Cmd { return loadFilesystem }
 
+// Update handles a message, then points the watcher at whatever is now shown.
 func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	updated, cmd := m.update(message)
+	if model, ok := updated.(Model); ok {
+		return model.syncWatches(), cmd
+	}
+	return updated, cmd
+}
+
+func (m Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 	switch message := message.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = message.Width, message.Height
@@ -105,6 +117,10 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(load, loadItemCounts(message.cwd, message.entries, false), places)
 		}
 		return m, places
+	case watch.Change:
+		return m.handleFileChange(message)
+	case refreshedMsg:
+		return m.applyRefresh(message)
 	case placesMsg:
 		m.data.Places = message.rows
 		return m, refreshPlaces()
@@ -135,6 +151,8 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				m.data.PreviewError = message.err.Error()
 			}
 			m.data.PreviewMissingTool, m.data.PreviewInstallCommand = message.missingTool, message.installCommand
+			// A live refresh keeps the scroll position, but the new preview may be shorter.
+			m.clampPreviewOffset()
 			if message.directory {
 				return m, loadItemCounts(message.path, message.entries, true)
 			}
