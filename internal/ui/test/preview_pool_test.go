@@ -168,9 +168,20 @@ func TestPreviewPoolRevisitAfterCancelGetsRealPreview(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("timed out waiting for revisited preview")
 		}
-		// Change the size so the next round misses the cache.
-		a.Entry.Size++
-		b.Entry.Size++
+		// Grow the files so the next round misses the cache.
+		for _, entry := range []browser.Entry{a, b} {
+			file, err := os.OpenFile(entry.Entry.Path, os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = file.WriteString("x")
+			if closeErr := file.Close(); err == nil {
+				err = closeErr
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 

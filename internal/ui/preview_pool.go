@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"sync/atomic"
 
@@ -232,7 +233,7 @@ afterwards. When the result is already cached it is returned immediately.
 codeWindow caps the number of leading code lines rendered (0 = whole file).
 */
 func (p *PreviewPool) Submit(entry browser.Entry, width int, syntax string, codeWindow int, high bool) <-chan tea.Msg {
-	key := previewKey(entry, width, syntax, codeWindow)
+	key := previewKey(withCurrentStat(entry), width, syntax, codeWindow)
 	if high {
 		p.mu.Lock()
 		for activeKey, job := range p.active {
@@ -370,6 +371,19 @@ all match.
 */
 func PreviewKey(entry browser.Entry, width int, syntax string, codeWindow int) string {
 	return previewKey(entry, width, syntax, codeWindow)
+}
+
+/*
+withCurrentStat refreshes the entry's size and modification time from disk.
+Entries come from the directory listing, which is read once per visit: keyed
+on its values, a file overwritten since then would keep getting the cached
+preview of its old contents.
+*/
+func withCurrentStat(entry browser.Entry) browser.Entry {
+	if info, err := os.Stat(entry.Entry.Path); err == nil {
+		entry.Entry.Size, entry.Entry.Modified = info.Size(), info.ModTime()
+	}
+	return entry
 }
 
 func previewKey(entry browser.Entry, width int, syntax string, codeWindow int) string {
