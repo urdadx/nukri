@@ -53,3 +53,9 @@ func TestTogglePreviewKey(t *testing.T) {
 		t.Fatalf("Resolve(\"P\") = %v, %v", action, ok)
 	}
 }
+
+func TestTogglePinKey(t *testing.T) {
+	if action, ok := keys.Resolve("b"); !ok || action != keys.ActionTogglePin {
+		t.Fatalf("Resolve(\"b\") = %v, %v", action, ok)
+	}
+}

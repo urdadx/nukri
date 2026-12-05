@@ -37,12 +37,18 @@ type PlaceResolutionContext struct {
 }
 
 func BuildSidebarRows() []core.SidebarRow {
+	return BuildSidebarRowsFrom(config.DefaultPlacesConfig())
+}
+
+// BuildSidebarRowsFrom builds the sidebar for places, such as the defaults with
+// the user's pins and hidden places applied.
+func BuildSidebarRowsFrom(places config.PlacesConfig) []core.SidebarRow {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = "/"
 	}
 	context := systemPlaceResolutionContext(home)
-	return buildSidebarRowsWithContext(config.DefaultPlacesConfig(), &context)
+	return buildSidebarRowsWithContext(places, &context)
 }
 
 func buildSidebarRowsWithContext(places config.PlacesConfig, context *PlaceResolutionContext) []core.SidebarRow {
@@ -113,6 +119,11 @@ func buildPinnedSidebarItems(places config.PlacesConfig, context *PlaceResolutio
 func resolvePlaceEntry(entry config.PlaceEntrySpec, context *PlaceResolutionContext) (core.SidebarItem, bool) {
 	if entry.Builtin != nil {
 		return resolveBuiltinPlace(*entry.Builtin, entry.Icon, context)
+	}
+	// A pinned folder that's gone, or on a drive that isn't mounted, is left
+	// out until it's back; the periodic rebuild brings it back.
+	if existingDir(entry.Path) == nil {
+		return core.SidebarItem{}, false
 	}
 	return sidebarItem(core.Custom, entry.Title, placeIcon(entry.Path, entry.Icon, icons.Current().CustomPlace), entry.Path), true
 }
