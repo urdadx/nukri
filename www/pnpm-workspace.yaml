@@ -5,3 +5,4 @@ catalog:
   zod: ^4.5.4
   typescript: ^6.0.3
   varlock: 1.23.0
+injectWorkspacePackages: true

@@ -25,7 +25,7 @@ COPY www/ ./
 RUN pnpm --filter docs build
 RUN NODE_ENV=production pnpm --filter web build
 # The landing page's production dependencies alone, for the runtime image.
-RUN pnpm --filter web deploy --prod --legacy --config.node-linker=hoisted /deploy
+RUN pnpm --filter web deploy --prod --config.node-linker=hoisted /deploy
 
 FROM node:24-slim
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4321
