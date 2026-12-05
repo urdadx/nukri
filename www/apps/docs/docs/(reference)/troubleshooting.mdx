@@ -68,6 +68,20 @@ Replace the app and the file type with your own.
 
 It needs kitty 0.47 or newer, and doesn't work inside tmux or Zellij.
 
+On the COSMIC desktop, dragging files out of kitty is cancelled most of the time; drops into Nukri still work. This is a [compositor bug](https://github.com/pop-os/cosmic-comp/issues/3178), not a Nukri one. Until it's fixed, run kitty through XWayland by adding this to `~/.config/kitty/kitty.conf`, then restart kitty:
+
+```
+linux_display_server x11
+```
+
+## Changes on disk don't show until I reopen the folder
+
+Nukri watches the folder you're in with inotify. If your system's inotify limits are used up, often by editors and file sync tools, Nukri still works but only shows changes when you reopen the folder. Raise the limits:
+
+```bash
+sudo sysctl fs.inotify.max_user_instances=512 fs.inotify.max_user_watches=524288
+```
+
 ## Nukri won't start: `parse … config.toml`
 
 `~/.config/nukri/config.toml` isn't valid TOML. Fix the line in the message, or delete the file to start fresh.
