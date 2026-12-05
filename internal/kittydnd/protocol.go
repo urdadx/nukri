@@ -113,7 +113,7 @@ func StartSequence(paths []string, label string) ([]byte, string) {
 	if label == "" {
 		label = dragIconLabel(paths)
 	}
-	sequence += payloadSequence("t=p:x=-1:y=0:X=6:Y=4:o=1024", []byte(label), false)
+	sequence += payloadSequence("t=p:x=-1:y=0:X=6:Y=4:o=1024", []byte(label), true)
 	sequence += "\x1b]72;t=P:x=-1\x1b\\"
 	return payload, sequence
 }
