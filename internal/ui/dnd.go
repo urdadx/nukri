@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"io"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/urdadx/nukri/internal/core"
@@ -35,6 +36,12 @@ type dragState struct {
 	dropPin       bool   // the drop is over the sidebar's empty space: it pins
 	dropping      bool   // a drop's files are being transferred; see finishDrop
 
+	// The last drag out of nukri and when it started. A drop back onto
+	// nukri's own window brings no data, as terminals refuse it, so a pin
+	// dropped there takes these paths instead.
+	ownPaths []string
+	ownAt    time.Time
+
 	// A drop from another machine being received: where, and the operation
 	// to report when it is done.
 	remoteTarget    string
@@ -45,6 +52,22 @@ type dragState struct {
 func (d *dragState) end() {
 	d.candidate = ""
 	d.payload, d.active = nil, false
+}
+
+// ownDragWindow is how long after a drag out of nukri starts a pin drop with
+// no data is taken to be that drag coming back: long enough for a slow drag,
+// short enough that an unrelated drop later can't pick up stale paths.
+const ownDragWindow = 30 * time.Second
+
+// recentOwnPaths returns the paths of nukri's own last drag if it started
+// within ownDragWindow, once: they are forgotten as they are used.
+func (d *dragState) recentOwnPaths() []string {
+	paths := d.ownPaths
+	if len(paths) == 0 || time.Since(d.ownAt) > ownDragWindow {
+		return nil
+	}
+	d.ownPaths = nil
+	return paths
 }
 
 // resetDrop forgets the incoming drop negotiation.
@@ -58,6 +81,20 @@ func (m Model) handleDndEvent(event kittydnd.Event) (tea.Model, tea.Cmd) {
 	}
 	switch event.Kind {
 	case kittydnd.DropOffer:
+		// nukri's own drag held over the sidebar's empty space pins what is
+		// being dragged; it needs no data, as nukri knows the paths.
+		if m.drag.active && m.overSidebarSpace(event.X, event.Y) {
+			if !event.Final {
+				_, _ = io.WriteString(m.drag.output, kittydnd.AcceptDropSequence(kittydnd.Copy))
+				return m, nil
+			}
+			paths := m.drag.paths
+			_, _ = io.WriteString(m.drag.output, kittydnd.FinishDropSequence(0)+kittydnd.CancelSequence())
+			m.drag.end()
+			m.drag.resetDrop()
+			m.drag.ownPaths = nil
+			return m.pinDropped(paths)
+		}
 		if m.drag.active {
 			m.drag.resetDrop()
 			if event.Final {
@@ -128,9 +165,19 @@ func (m Model) handleDndEvent(event kittydnd.Event) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.drag.dropOperation == 0 || event.MIME != m.drag.dropMIME {
+			// Nothing is being dropped: this is the end-of-data marker or a
+			// repeat of a drop already finished, so the status is left alone.
 			_, _ = io.WriteString(m.drag.output, kittydnd.FinishDropSequence(0))
-			m.status = "Drop was not negotiated"
 			return m, nil
+		}
+		// A folder dragged from nukri's own list onto its sidebar arrives with
+		// no data; pin what nukri itself was dragging.
+		if m.drag.dropPin && len(event.Paths) == 0 && len(event.UnsupportedSchemes) == 0 {
+			if paths := m.drag.recentOwnPaths(); len(paths) > 0 {
+				m.drag.resetDrop()
+				_, _ = io.WriteString(m.drag.output, kittydnd.FinishDropSequence(0))
+				return m.pinDropped(paths)
+			}
 		}
 		if len(event.UnsupportedSchemes) > 0 || len(event.Paths) == 0 {
 			_, _ = io.WriteString(m.drag.output, kittydnd.FinishDropSequence(0))
@@ -163,6 +210,14 @@ func (m Model) handleDndEvent(event kittydnd.Event) (tea.Model, tea.Cmd) {
 		return m, applyDrop(target, event.Paths, operation)
 	case kittydnd.DropDataError:
 		_, _ = io.WriteString(m.drag.output, kittydnd.FinishDropSequence(0))
+		// The terminal refuses a drop's data when the drag came from this
+		// window; a pin can still use what nukri was dragging.
+		if m.drag.dropPin {
+			if paths := m.drag.recentOwnPaths(); len(paths) > 0 {
+				m.drag.resetDrop()
+				return m.pinDropped(paths)
+			}
+		}
 		m.drag.resetDrop()
 		m.status = "Drop failed: " + event.Error
 	case kittydnd.DragOffer:
@@ -187,6 +242,7 @@ func (m Model) handleDndEvent(event kittydnd.Event) (tea.Model, tea.Cmd) {
 		if len(payload) > 0 {
 			m.drag.payload, m.drag.paths = payload, paths
 			m.drag.active = true
+			m.drag.ownPaths, m.drag.ownAt = paths, time.Now()
 		}
 	case kittydnd.DragEntryRequested:
 		// The drop target is on another machine and needs the contents.
