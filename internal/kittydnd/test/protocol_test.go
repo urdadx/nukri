@@ -37,6 +37,8 @@ func TestStartSequenceOffersURIListAndStartsDrag(t *testing.T) {
 		"\x1b]72;t=p:x=0:m=0;" + encoded + "\x1b\\" +
 		"\x1b]72;t=p:x=0:m=0;\x1b\\" +
 		"\x1b]72;t=p:x=-1:y=0:X=6:Y=4:o=1024:m=0;74WbIGEgYi50eHQ\x1b\\" +
+		// kitty only shows the drag image once its data is terminated too.
+		"\x1b]72;t=p:x=-1:y=0:X=6:Y=4:o=1024:m=0;\x1b\\" +
 		"\x1b]72;t=P:x=-1\x1b\\"
 	if sequence != expected {
 		t.Fatalf("unexpected drag sequence: %q", sequence)
