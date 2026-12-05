@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -62,6 +64,61 @@ func (m Model) togglePin() (tea.Model, tea.Cmd) {
 		m.status = "Pinned " + name
 	}
 	return m, m.loadPlaces(false)
+}
+
+/*
+pinDropped pins the folders dropped onto the sidebar's empty space. Files are
+skipped, as only folders can be places, and so are folders already in Places.
+The pins are saved once, together.
+*/
+func (m Model) pinDropped(paths []string) (tea.Model, tea.Cmd) {
+	pinned := m.pins.pinned
+	var added []string
+	present := false
+	for _, path := range paths {
+		info, err := os.Stat(path)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		if m.isBuiltinPlace(path) || isPinned(pinned, path) {
+			present = true
+			continue
+		}
+		pinned, _ = config.TogglePin(pinned, path)
+		added = append(added, path)
+	}
+	switch {
+	case len(added) == 0 && present:
+		m.status = "Already in Places"
+		return m, nil
+	case len(added) == 0:
+		m.status = "Only folders can be pinned"
+		return m, nil
+	}
+	if m.pins.save != nil {
+		if err := m.pins.save(pinned); err != nil {
+			m.status = "Couldn't save the pin: " + err.Error()
+			return m, nil
+		}
+	}
+	m.pins.pinned = pinned
+	m.placesVersion++
+	m.status = "Pinned " + browser.SafeName(filepath.Base(added[0]))
+	if len(added) > 1 {
+		m.status = fmt.Sprintf("Pinned %d folders", len(added))
+	}
+	return m, m.loadPlaces(false)
+}
+
+// isPinned reports whether dir is one of the pinned folders.
+func isPinned(pinned []string, dir string) bool {
+	dir = filepath.Clean(dir)
+	for _, pin := range pinned {
+		if path, ok := config.ExpandPath(pin); ok && path == dir {
+			return true
+		}
+	}
+	return false
 }
 
 // isBuiltinPlace reports whether dir is shown in the sidebar as one of the

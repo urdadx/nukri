@@ -8,6 +8,7 @@ import (
 	"github.com/urdadx/nukri/internal/core"
 	"github.com/urdadx/nukri/internal/fs/fileops"
 	"github.com/urdadx/nukri/internal/kittydnd"
+	"github.com/urdadx/nukri/internal/ui/browser"
 )
 
 // remoteFiles moves file contents through the terminal when nukri runs on
@@ -31,6 +32,7 @@ type dragState struct {
 	dropOperation kittydnd.Operation // negotiated for the drop being offered
 	dropMIME      int
 	dropTarget    string // directory under the pointer, where the drop lands
+	dropPin       bool   // the drop is over the sidebar's empty space: it pins
 	dropping      bool   // a drop's files are being transferred; see finishDrop
 
 	// A drop from another machine being received: where, and the operation
@@ -47,7 +49,7 @@ func (d *dragState) end() {
 
 // resetDrop forgets the incoming drop negotiation.
 func (d *dragState) resetDrop() {
-	d.dropOperation, d.dropMIME, d.dropTarget = 0, 0, ""
+	d.dropOperation, d.dropMIME, d.dropTarget, d.dropPin = 0, 0, "", false
 }
 
 func (m Model) handleDndEvent(event kittydnd.Event) (tea.Model, tea.Cmd) {
@@ -77,6 +79,18 @@ func (m Model) handleDndEvent(event kittydnd.Event) (tea.Model, tea.Cmd) {
 		operation := event.Operation
 		if operation == kittydnd.Either {
 			operation = kittydnd.Copy
+		}
+		// Empty space below the places pins what is dropped there, as file
+		// managers add a bookmark. It is offered as a copy, never a move, so
+		// the app the folders came from never removes them.
+		if m.overSidebarSpace(event.X, event.Y) {
+			m.drag.dropOperation, m.drag.dropMIME, m.drag.dropTarget, m.drag.dropPin = kittydnd.Copy, event.MIME, "", true
+			if event.Final {
+				_, _ = io.WriteString(m.drag.output, kittydnd.RequestDropDataSequence(event.MIME))
+			} else {
+				_, _ = io.WriteString(m.drag.output, kittydnd.AcceptDropSequence(kittydnd.Copy))
+			}
+			return m, nil
 		}
 		target, ok := m.dropTarget(event.X, event.Y)
 		if !ok {
@@ -128,8 +142,18 @@ func (m Model) handleDndEvent(event kittydnd.Event) (tea.Model, tea.Cmd) {
 			m.drag.resetDrop()
 			return m, nil
 		}
-		operation, target := m.drag.dropOperation, m.drag.dropTarget
+		operation, target, pin := m.drag.dropOperation, m.drag.dropTarget, m.drag.dropPin
 		m.drag.resetDrop()
+		if pin {
+			// Nothing was transferred, so the drop finishes as cancelled and
+			// the source keeps its files whatever it asked for.
+			_, _ = io.WriteString(m.drag.output, kittydnd.FinishDropSequence(0))
+			if event.Remote {
+				m.status = "Folders on another machine can't be pinned"
+				return m, nil
+			}
+			return m.pinDropped(event.Paths)
+		}
 		if event.Remote {
 			return m.fetchRemoteDrop(event, target, operation)
 		}
@@ -247,6 +271,18 @@ func (m Model) dropTarget(x, y int) (string, bool) {
 		return m.data.Entries[index].Entry.Path, true
 	}
 	return m.data.CWD, true
+}
+
+/*
+overSidebarSpace reports whether cell (x, y) is in the sidebar's list below or
+between the places, where no place would take the drop. A drop there pins.
+*/
+func (m Model) overSidebarSpace(x, y int) bool {
+	layout := m.layout()
+	if layout.SidebarWidth == 0 || x < 0 || x >= layout.SidebarWidth || y < browser.PanelContentTop || y >= m.height-1 {
+		return false
+	}
+	return m.sidebarItemAt(x, y) == nil
 }
 
 func (m Model) dragLabel(path string) string {
