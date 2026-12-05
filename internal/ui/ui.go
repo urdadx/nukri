@@ -100,6 +100,14 @@ func (m Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		if message.cwd == core.RecentPath && !m.inRecent() {
 			return m, nil
 		}
+		// A Recent refresh keeps whatever the user selected meanwhile, and is
+		// dropped when it found nothing new, so the preview doesn't flicker.
+		if message.refresh {
+			if sameListing(m.data.Entries, message.entries) {
+				return m, nil
+			}
+			message.selectedPath = m.currentHistoryEntry().selectedPath
+		}
 		if message.cwd == m.data.CWD {
 			m.keepMarks(message.entries)
 		} else {
@@ -110,7 +118,7 @@ func (m Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		var places tea.Cmd
 		if !m.placesStarted {
 			m.placesStarted = true
-			places = m.loadPlaces(true)
+			places = tea.Batch(m.loadPlaces(true), m.recent.warm())
 		}
 		// Only a fresh listing sets the status; a reload after a file action
 		// keeps that action's message.
@@ -128,9 +136,9 @@ func (m Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.data.Selected = entryIndexByPath(message.entries, message.selectedPath)
 			m.resetPreview(true)
 			m, load := m.requestPreview()
-			return m, tea.Batch(load, loadItemCounts(message.cwd, message.entries, false), places)
+			return m, tea.Batch(load, loadItemCounts(message.cwd, message.entries, false), places, message.then)
 		}
-		return m, places
+		return m, tea.Batch(places, message.then)
 	case watch.Change:
 		return m.handleFileChange(message)
 	case refreshedMsg:

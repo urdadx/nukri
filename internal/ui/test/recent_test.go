@@ -116,3 +116,38 @@ func TestRecentRescansWhenEnteredAgain(t *testing.T) {
 		t.Fatal("choosing Recent again should rescan it")
 	}
 }
+
+func TestRecentShowsTheLastListingWhileItRescans(t *testing.T) {
+	model, home := recentModel(t, map[string]time.Duration{"first.txt": time.Hour})
+	if err := os.WriteFile(filepath.Join(home, "second.txt"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opened, cmd := model.Update(tea.MouseMsg{X: 2, Y: sidebarY(t, core.Recent), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	// The first message is the last scan's listing, ready before any walk.
+	shown, rescan := opened.(ui.Model).Update(cmd())
+	view := shown.(ui.Model).View()
+	if !strings.Contains(view, "first.txt") || strings.Contains(view, "Looking for recent files") {
+		t.Fatalf("the last listing should show at once:\n%s", view)
+	}
+	if strings.Contains(view, "second.txt") {
+		t.Fatal("the new file should wait for the rescan")
+	}
+	model = settle(t, shown.(ui.Model), rescan)
+	if !strings.Contains(model.View(), "second.txt") {
+		t.Fatal("the rescan should add the new file")
+	}
+}
+
+func TestRecentRescanKeepsTheSelection(t *testing.T) {
+	model, _ := recentModel(t, map[string]time.Duration{"newer.txt": time.Hour, "older.txt": 2 * time.Hour})
+	moved, _ := model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j")})
+	model = moved.(ui.Model)
+	if !strings.Contains(model.View(), "2/2") {
+		t.Fatalf("j should select the second file:\n%s", model.View())
+	}
+	opened, cmd := model.Update(tea.MouseMsg{X: 2, Y: sidebarY(t, core.Recent), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	model = settle(t, opened.(ui.Model), cmd)
+	if !strings.Contains(model.View(), "2/2") {
+		t.Fatalf("a rescan that found nothing new should keep the selection:\n%s", model.View())
+	}
+}

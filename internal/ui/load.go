@@ -31,6 +31,11 @@ type loadedMsg struct {
 	entries      []browser.Entry
 	err          error
 	status       string // replaces the status line on a fresh listing
+	// refresh marks a Recent listing scanned again behind the one on screen.
+	refresh bool
+	// then runs once this listing is shown: the rescan behind a Recent listing
+	// taken from the last scan.
+	then tea.Cmd
 }
 
 // placesMsg carries freshly built sidebar rows.

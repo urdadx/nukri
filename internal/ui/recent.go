@@ -18,10 +18,88 @@ import (
 recentScanner owns the Recent place's background scan. Only one runs at a
 time: starting another, or leaving Recent, cancels the one before so walks of
 the home folder never pile up.
+
+Walking a home folder full of projects takes a second or more, so the scanner
+keeps the last listing it found and Recent shows that at once while a fresh
+scan runs behind it. One scan also runs after start-up, so the first visit has
+a listing to show too.
 */
 type recentScanner struct {
 	mu     sync.Mutex
 	cancel context.CancelFunc
+	// last is the newest finished scan, or nil before one has finished.
+	last *loadedMsg
+	// warming is closed once the start-up scan ends; nil if none was started.
+	warming chan struct{}
+}
+
+// snapshot returns the last finished scan, or nil.
+func (s *recentScanner) snapshot() *loadedMsg {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.last
+}
+
+// warmingDone returns the channel closed when the start-up scan ends, or nil.
+func (s *recentScanner) warmingDone() chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.warming
+}
+
+/*
+warm scans for recent files in the background and keeps the result, so the
+first visit to Recent is instant. It runs once, after the first listing is on
+screen, so it never competes with start-up.
+*/
+func (s *recentScanner) warm() tea.Cmd {
+	s.mu.Lock()
+	if s.warming != nil {
+		s.mu.Unlock()
+		return nil
+	}
+	done := make(chan struct{})
+	s.warming = done
+	s.mu.Unlock()
+	return func() tea.Msg {
+		defer close(done)
+		s.scan(context.Background())
+		return nil
+	}
+}
+
+/*
+scan walks the home folder for recent files and keeps the listing it finds as
+the scanner's last. It reports false when ctx was cancelled, as nobody wants
+that listing any more.
+*/
+func (s *recentScanner) scan(ctx context.Context) (loadedMsg, bool) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return loadedMsg{cwd: core.RecentPath, err: fmt.Errorf("find home folder: %w", err)}, true
+	}
+	result, err := recent.Find(ctx, home, recent.Options{})
+	if ctx.Err() != nil {
+		return loadedMsg{}, false
+	}
+	if err != nil {
+		return loadedMsg{cwd: core.RecentPath, err: fmt.Errorf("scan for recent files: %w", err)}, true
+	}
+	entries := make([]browser.Entry, 0, len(result.Files))
+	for _, file := range result.Files {
+		entry := browserEntry(file)
+		entry.Location = recentLocation(home, file.Path)
+		entries = append(entries, entry)
+	}
+	status := recentHint
+	if result.Truncated {
+		status = fmt.Sprintf("Recent stopped after %d entries, so some files may be missing; %s", recent.DefaultScanLimit, recentHint)
+	}
+	message := loadedMsg{cwd: core.RecentPath, entries: entries, status: status}
+	s.mu.Lock()
+	s.last = &message
+	s.mu.Unlock()
+	return message, true
 }
 
 func (s *recentScanner) start() context.Context {
@@ -62,34 +140,64 @@ func (m Model) reloadCWD(selectedPath string) tea.Cmd {
 	return loadDirectory(m.data.CWD, selectedPath)
 }
 
-// loadRecent scans the home folder for recent files off the UI loop. A scan
-// cancelled because the user moved on reports nothing.
+/*
+loadRecent lists Recent. With an earlier scan to hand it shows that at once and
+scans again behind it; the fresh listing then replaces it in place. A scan
+cancelled because the user moved on reports nothing.
+*/
 func (m Model) loadRecent(selectedPath string) tea.Cmd {
-	ctx := m.recent.start()
-	return func() tea.Msg {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return loadedMsg{cwd: core.RecentPath, selectedPath: selectedPath, err: fmt.Errorf("find home folder: %w", err)}
+	scanner := m.recent
+	cached := scanner.snapshot()
+	warming := scanner.warmingDone()
+	ctx := scanner.start()
+	refresh := func() tea.Msg {
+		// The start-up scan may still be running: wait for it rather than walk
+		// the home folder twice at once, and use what it found if nothing was
+		// shown yet.
+		if warming != nil {
+			select {
+			case <-warming:
+			case <-ctx.Done():
+				return nil
+			}
+			if fresh := scanner.snapshot(); cached == nil && fresh != nil {
+				message := *fresh
+				message.selectedPath = selectedPath
+				return message
+			}
 		}
-		result, err := recent.Find(ctx, home, recent.Options{})
-		if ctx.Err() != nil {
+		message, ok := scanner.scan(ctx)
+		if !ok {
 			return nil
 		}
-		if err != nil {
-			return loadedMsg{cwd: core.RecentPath, selectedPath: selectedPath, err: fmt.Errorf("scan for recent files: %w", err)}
-		}
-		entries := make([]browser.Entry, 0, len(result.Files))
-		for _, file := range result.Files {
-			entry := browserEntry(file)
-			entry.Location = recentLocation(home, file.Path)
-			entries = append(entries, entry)
-		}
-		status := recentHint
-		if result.Truncated {
-			status = fmt.Sprintf("Recent stopped after %d entries, so some files may be missing; %s", recent.DefaultScanLimit, recentHint)
-		}
-		return loadedMsg{cwd: core.RecentPath, selectedPath: selectedPath, entries: entries, status: status}
+		message.selectedPath = selectedPath
+		message.refresh = cached != nil
+		return message
 	}
+	if cached == nil {
+		return refresh
+	}
+	shown := *cached
+	shown.selectedPath = selectedPath
+	// The rescan starts once the old listing is on screen, so the fresh one
+	// can never land first and be overwritten by it.
+	shown.then = refresh
+	return func() tea.Msg { return shown }
+}
+
+// sameListing reports whether two listings hold the same files with the same
+// sizes and times, so a refresh that found nothing new can be dropped.
+func sameListing(left, right []browser.Entry) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		a, b := left[i].Entry, right[i].Entry
+		if a.Path != b.Path || a.Size != b.Size || !a.Modified.Equal(b.Modified) {
+			return false
+		}
+	}
+	return true
 }
 
 // recentLocation is the folder holding path, written from home, such as
